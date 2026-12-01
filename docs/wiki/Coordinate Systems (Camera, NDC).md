@@ -8,7 +8,7 @@
 - NDC: 중심이 원점이고 한 변 길이가 2인 표정 정사각형([-1, 1]x[-1,1]) 좌표계
 >[!note] Model -> World -> View -> NDC -> Windows 순서의 좌표 변환을 기억
 
-# Model System 
+# Model System
 ### (1/4)
 
 ![[1.png]]
