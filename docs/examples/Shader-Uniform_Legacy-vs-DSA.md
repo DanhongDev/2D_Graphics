@@ -1,7 +1,7 @@
 # Shader / Uniform — Legacy vs DSA
 
 > **학습 주제:** GLSL 읽기 → Shader 컴파일 → Program 링크 → Uniform 설정 → Draw Call.  
-> **관련 Wiki:** [Shader / Uniform](../wiki/Shader-Uniform.md)
+> **관련 Wiki:** [Shader-Uniform](../wiki/Shader-Uniform.md)
 
 ## 1. 전제
 

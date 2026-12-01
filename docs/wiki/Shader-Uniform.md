@@ -1,39 +1,32 @@
-# Shader / Uniform — OpenGL API Wiki
+# Shader-Uniform: Wiki & OpenGL API
 
-> **학습 범위:** GLSL Shader 컴파일, Shader Program 링크, Uniform 값 관리 및 DSA 스타일 설정.  
-> **관련 예제:** [Shader / Uniform — Legacy vs DSA](../examples/Shader-Uniform-Legacy-vs-DSA.md)
+> **범위:** GLSL Shader 컴파일, Shader Program 링크, Uniform 값 관리 및 DSA 스타일 설정.  
+> **관련 예제:** [Shader-Uniform Legacy vs DSA](../examples/Shader-Uniform_Legacy-vs-DSA.md)
 
-## 1. Shader가 필요한 이유
+## 1. 개요
 
-VAO/VBO/EBO는 정점과 인덱스를 준비하지만 **그 정점을 어디에 출력하고 Fragment에 어떤 색상을 부여할지** 설명하지 않는다. 현대 OpenGL Core Profile에서는 프로그래밍 가능한 Shader 단계가 이 계산을 담당한다.
+GLSL(OpenGL Shading Language)은 OpenGL의 Shader를 작성하기 위한 언어이다.
 
-```text
-VAO + VBO + EBO → Vertex Shader → Primitive 조립 / Rasterization
-                                   → Fragment Shader → 후처리 테스트/Framebuffer
-```
+- **Vertex Shader**: 정점의 위치를 변환하고 다음 단계로 필요한 데이터를 전달한다.
+- **Fragment Shader**: 보간된 데이터를 이용하여 Fragment의 출력 색상을 계산한다.
+- **Uniform**: C++ 프로그램에서 Shader Program으로 전달하는 공통 입력 데이터이다.
 
-| 용어 | 의미 |
-| --- | --- |
-| **Shader Object** | 한 Shader 단계의 GLSL 소스와 컴파일 결과를 담는 객체 |
-| **Vertex Shader** | 정점별 처리 및 `gl_Position` 출력 |
-| **Fragment Shader** | Fragment별 색상/출력 계산 |
-| **Shader Program** | Shader 단계들을 첨부·링크한 프로그램 객체. 링크 결과와 Uniform 상태 등을 관리 |
-| **Uniform** | GLSL의 프로그램 공통 입력 변수. 프로그램 객체에 설정된 값을 Shader 실행이 읽는다 |
-| **Uniform Location** | 각 Program에서 활성 Uniform을 식별하는 정수 위치. CPU/GPU 메모리 주소가 아님 |
-
-**차이:** Attribute는 정점마다 달라질 수 있지만, 일반 Uniform은 한 Draw Call 중 변하지 않는 공통 입력값이다.
+> [!NOTE]
+> 본 문서는 OpenGL 4.5 / GLSL 4.50 Core Profile과 열벡터(Column Vector) 방식의 행렬 연산을 기준으로 한다.
 
 ## 2. GLSL 최소 예시
 
-`scene.vert`:
+### 2.1. Vertex Shader (`scene.vert`)
 
 ```glsl
 #version 450 core
+
 layout(location = 0) in vec2 aPos;
 layout(location = 1) in vec3 aColor;
 
+layout(location = 0) out vec3 vColor;
+
 uniform mat4 uMVP;
-out vec3 vColor;
 
 void main()
 {
@@ -42,12 +35,21 @@ void main()
 }
 ```
 
-`scene.frag`:
+| 요소 | 자료형 | 역할 |
+| --- | --- | --- |
+| `aPos` | `vec2` | 정점의 2D 위치 입력 |
+| `aColor` | `vec3` | 정점의 RGB 색상 입력 |
+| `uMVP` | `mat4` | 정점 위치를 변환하는 공통 행렬 |
+| `gl_Position` | `vec4` | 변환된 Clip Space 위치 (내장 출력 변수) |
+| `vColor` | `vec3` | 다음 Shader 단계로 전달할 정점 색상 |
+
+### 2.2. Fragment Shader (`scene.frag`)
 
 ```glsl
 #version 450 core
-in vec3 vColor;
-out vec4 FragColor;
+
+layout(location = 0) in vec3 vColor;
+layout(location = 0) out vec4 FragColor;
 
 uniform vec4 uColor;
 
@@ -57,167 +59,303 @@ void main()
 }
 ```
 
-- `layout(location = 0/1)`은 VAO의 Attribute Index에 대응한다.
-- `uMVP`는 모든 정점에 적용할 변환 행렬이다.
-- `uColor`는 Fragment 색상에 곱하는 공통 색상이다.
-- `vColor`는 Vertex Shader 출력과 Fragment Shader 입력 사이에서 보간되어 전달된다.
-- 예시는 **OpenGL/GLSL 4.5 환경**을 가정한다. 프로젝트의 Shader 버전과 맞춰야 한다.
-
-## 3. Shader 객체 API
-
-### `GLuint glCreateShader(GLenum type)`
-- **역할:** 지정 종류의 Shader 객체 생성 후 ID 반환.
-- `type`: `GL_VERTEX_SHADER`, `GL_FRAGMENT_SHADER`, `GL_GEOMETRY_SHADER`, `GL_COMPUTE_SHADER` 등.
-- 오류 발생 시 `0`이 반환될 수 있다. 생성만 하며 컴파일은 하지 않는다.
-
-### `glShaderSource(GLuint shader, GLsizei count, const GLchar* const* string, const GLint* length)`
-- **역할:** 하나 이상의 GLSL 문자열을 Shader 객체에 복사.
-- `shader`: 대상 Shader ID.
-- `count`: 소스 문자열 개수.
-- `string`: **문자열 포인터들로 이루어진 배열**의 주소. 문자열 하나라면 `&sourcePtr`.
-- `length`: 각 문자열의 길이 배열; `nullptr`이면 null 종료 문자열로 길이 판정.
-- **주의:** 파일 경로를 OpenGL에 직접 전달하지 않는다. C++에서 `.vert`/`.frag` 파일 내용을 읽어서 문자열로 넘긴다.
-
-```cpp
-std::string sourceText = readShaderFile("scene.vert");
-const char* sourcePtr = sourceText.c_str();
-glShaderSource(shader, 1, &sourcePtr, nullptr);
-```
-
-### `glCompileShader(GLuint shader)`
-- **역할:** Shader 객체에 저장된 GLSL 코드를 컴파일.
-- **주의:** 호출만으로 성공이 보장되지 않는다. 컴파일 상태 확인 필요.
-
-### `glGetShaderiv(GLuint shader, GLenum pname, GLint* params)`
-- **역할:** Shader 상태 조회.
-- `pname`: `GL_COMPILE_STATUS`, `GL_INFO_LOG_LENGTH`, `GL_SHADER_TYPE` 등.
-- `params`: 결과를 받을 변수 주소.
-
-### `glGetShaderInfoLog(GLuint shader, GLsizei maxLength, GLsizei* length, GLchar* infoLog)`
-- **역할:** Shader의 컴파일/진단 메시지 조회.
-- `maxLength`: 출력 버퍼 길이(바이트).
-- `length`: 실제 기록된 문자 수 반환 주소, 필요 없으면 `nullptr`.
-- `infoLog`: 출력 버퍼 주소.
-- **주의:** 로그 유무와 컴파일 성공 여부는 동일하지 않다. 성공 여부는 `GL_COMPILE_STATUS`로 확인.
-
-## 4. Shader Program API
-
-### `GLuint glCreateProgram()`
-- **역할:** 비어 있는 Program 객체 생성, Program ID 반환.
-
-### `glAttachShader(GLuint program, GLuint shader)`
-- **역할:** Shader를 Program에 첨부. 이 단계에서 링크되지는 않는다.
-- `program`: Program ID, `shader`: Shader ID.
-- **주의:** 일반적인 Program에서는 동일 종류의 Shader 객체를 여러 개 동시에 첨부할 수 없다. 한 Shader 객체를 여러 Program에 첨부할 수는 있다.
-
-### `glLinkProgram(GLuint program)`
-- **역할:** 첨부된 Shader 단계들의 인터페이스를 검증하고 프로그램을 링크.
-- **중요:** 성공적으로 **다시** 링크하면 Uniform 값은 초기화되고 Location을 다시 조회해야 한다. 기존 숫자가 같더라도 재조회가 안전하다.
-
-### `glGetProgramiv(GLuint program, GLenum pname, GLint* params)`
-- **역할:** Program 상태 조회.
-- `pname`: `GL_LINK_STATUS`, `GL_INFO_LOG_LENGTH`, `GL_ATTACHED_SHADERS` 등.
-
-### `glGetProgramInfoLog(GLuint program, GLsizei maxLength, GLsizei* length, GLchar* infoLog)`
-- **역할:** 링크 실패 등의 진단 메시지 조회. 매개변수 형식은 Shader 로그 함수와 유사.
-
-### `glUseProgram(GLuint program)`
-- **역할:** 현재 OpenGL Context에서 **렌더링에 사용할 프로그램** 선택.
-- `program = 0`이면 현재 Program 사용 해제.
-- `glUseProgram(programB)`를 해도 `programA`의 Uniform 값은 사라지지 않는다.
-- `glProgramUniform*()`로 다른 Program 값을 설정하더라도 현재 활성 Program은 바뀌지 않는다.
-
-### `glDetachShader(GLuint program, GLuint shader)` / `glDeleteShader(GLuint shader)`
-- **역할:** Program에서 Shader 분리 / Shader 객체 삭제 대상으로 지정.
-- **주의:** 링크 완료 후 소스 Shader 객체를 분리·삭제해도 링크된 Program은 계속 사용할 수 있다. 첨부된 Shader는 즉시 완전 삭제되지 않을 수 있다.
-
-### `glDeleteProgram(GLuint program)`
-- **역할:** Program 삭제 대상으로 지정.
-- **주의:** 사용 중인 Program은 사용 해제 후 최종 삭제될 수 있다.
-
-## 5. Uniform API
-
-### `GLint glGetUniformLocation(GLuint program, const GLchar* name)`
-- **역할:** 지정한 **성공적으로 링크된** Program의 활성 Uniform 위치 조회.
-- `program`: Program ID.
-- `name`: GLSL 변수명 (`"uMVP"` 등).
-- **반환:** `GLint` Location, 없거나 최적화로 제거되는 등 비활성이면 `-1`.
-- **주의:** Location은 Program별로 독립적이며, 링크 이후 다시 조회해야 한다.
-
-### `glUniform1f(GLint location, GLfloat v0)`
-- **역할:** 현재 활성 Program의 `float` Uniform 설정.
-- `v0`: float 값.
-
-### `glUniform2f(GLint location, GLfloat v0, GLfloat v1)`
-- **역할:** 현재 활성 Program의 `vec2` Uniform 설정.
-
-### `glUniform3f(GLint location, GLfloat v0, GLfloat v1, GLfloat v2)`
-- **역할:** 현재 활성 Program의 `vec3` Uniform 설정.
-
-### `glUniform4f(GLint location, GLfloat v0, GLfloat v1, GLfloat v2, GLfloat v3)`
-- **역할:** 현재 활성 Program의 `vec4` Uniform 설정. `mat4`에 사용할 수 없다.
-
-### `glUniform1i(GLint location, GLint v0)`
-- **역할:** 현재 활성 Program의 `int`, `bool`, sampler 계열 Uniform 등에 정수 설정.
-
-### `glUniformMatrix4fv(GLint location, GLsizei count, GLboolean transpose, const GLfloat* value)`
-- **역할:** 현재 활성 Program의 `mat4` Uniform 설정.
-- `location`: 현재 Program의 Uniform Location.
-- `count`: 행렬 개수(한 개면 `1`).
-- `transpose`: 행렬 데이터 전치 여부(`GL_FALSE`는 전치하지 않음, 일반적인 GLM 사용 시 `GL_FALSE`).
-- `value`: 연속된 float 행렬 데이터 주소(`glm::value_ptr(MVP)`).
-
-### `glProgramUniformMatrix4fv(GLuint program, GLint location, GLsizei count, GLboolean transpose, const GLfloat* value)` — DSA 스타일
-- **역할:** **지정한 Program의** `mat4` Uniform을 직접 설정.
-- `program`: 변경할 Program ID. 다른 매개변수는 위 함수와 동일.
-- **특징:** `glUseProgram()` 없이 값 설정 가능. **활성 프로그램은 바꾸지 않는다.**
-
-### `glProgramUniform4f(GLuint program, GLint location, GLfloat v0, GLfloat v1, GLfloat v2, GLfloat v3)` — DSA 스타일
-- **역할:** 지정한 Program의 `vec4` Uniform 직접 설정.
-
-## 6. Uniform 상태의 생명주기
-
-```cpp
-glUseProgram(programA);
-glUniformMatrix4fv(locA, 1, GL_FALSE, glm::value_ptr(MVP_A));
-
-glUseProgram(programB);           // A의 Uniform 값은 유지됨
-glProgramUniformMatrix4fv(programA, locA, 1, GL_FALSE,
-                         glm::value_ptr(MVP_A2)); // 현재 Program은 여전히 B
-
-glUseProgram(programA);           // 재선택하면 MVP_A2를 사용
-```
-
-- **같은 Program + VAO 변경:** Uniform 값은 그대로 유지.
-- **같은 Program + Draw Call 반복:** 별도 변경하지 않으면 Uniform은 유지.
-- **Program 변경:** 각 Program에 저장된 Uniform은 독립적으로 유지.
-- **Program 링크 성공:** Uniform 값 초기화, Location 재조회 필수.
-- **Location = -1:** Uniform 설정 함수에 전달하면 그 호출은 무시된다(다른 오류 없는 상황).
-- Uniform은 `.vert`/`.frag`의 변수 선언이고, `glUniform*()`는 **그 변수에 값을 지정하는 OpenGL 함수**다.
-
-## 7. Legacy ↔ DSA 요약
-
-| 작업 | 기존 방식 | DSA 스타일 |
+| 요소 | 자료형 | 역할 |
 | --- | --- | --- |
-| Shader 생성·소스·컴파일 | `glCreateShader` → `glShaderSource` → `glCompileShader` | **동일** |
-| Program 생성·첨부·링크 | `glCreateProgram` → `glAttachShader` → `glLinkProgram` | **동일** |
-| Location 조회 | `glGetUniformLocation` | **동일** |
-| `mat4` 값 설정 | `glUseProgram` + `glUniformMatrix4fv` | `glProgramUniformMatrix4fv` |
-| `vec4` 값 설정 | `glUseProgram` + `glUniform4f` | `glProgramUniform4f` |
-| 그리기에 사용할 Program 선택 | `glUseProgram` | **동일** |
+| `vColor` | `vec3` | 정점 색상이 보간된 Fragment 입력 |
+| `uColor` | `vec4` | Fragment 색상에 곱할 공통 RGBA 색상 |
+| `FragColor` | `vec4` | Fragment Shader의 출력 색상 |
 
-> **참고:** Shader/Program 생성 자체가 DSA 전용 API로 바뀌는 것은 아니다. 여기서 DSA 비교는 **Uniform 값을 설정할 대상을 지정하는 방식**을 뜻한다. `glProgramUniform*()`는 OpenGL 4.1 이상에서 제공되지만, 정점 배열 DSA의 `glCreateVertexArrays()` 등은 OpenGL 4.5 API다.
+`vec4(vColor, 1.0)`은 RGB 색상에 Alpha 값 1.0을 추가한다. `uColor`와의 곱셈은 성분별로 수행된다.
+
+> [!TIP]
+> `uColor`를 `(1.0, 1.0, 1.0, 1.0)`으로 설정하면 보간된 정점 색상을 그대로 출력할 수 있다.
+
+## 3. Vertex Attribute와 layout(location)
+
+Vertex Shader의 입력 Location은 VAO에 설정한 Attribute Index와 대응한다.
+
+| VAO Attribute Index | Vertex Shader 입력 | 구성 요소 |
+| --- | --- | --- |
+| 0 | `aPos` | x, y |
+| 1 | `aColor` | r, g, b |
+
+```cpp
+struct Vertex
+{
+    float x, y;
+    float r, g, b;
+};
+```
+
+예를 들어 Legacy 방식에서는 VAO와 VBO가 바인딩된 상태에서 다음과 같이 설정한다.
+
+```cpp
+// <cstddef> 필요 (offsetof)
+glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE,
+                      sizeof(Vertex),
+                      reinterpret_cast<const void*>(offsetof(Vertex, x)));
+glEnableVertexAttribArray(0);
+
+glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE,
+                      sizeof(Vertex),
+                      reinterpret_cast<const void*>(offsetof(Vertex, r)));
+glEnableVertexAttribArray(1);
+```
+
+> [!NOTE]
+> Location은 반드시 0부터 연속적으로 지정할 필요는 없다. 기존 예제처럼 8, 9를 사용할 수도 있다. 단, 지원되는 Attribute Index 범위 내에서 VAO 설정과 Vertex Shader 입력 Location이 일치해야 한다. 기존 예제의 `aVertexPosition`, `aVertexColor`는 각각 `aPos`, `aColor`와 동일한 역할을 한다.
+
+### Shader 입력과 출력의 Location 구분
+
+```glsl
+layout(location = 0) in vec2 aPos;    // Vertex Attribute 입력
+layout(location = 0) out vec3 vColor; // Shader 간 출력
+```
+
+두 Location은 서로 다른 인터페이스에 속하므로 같은 숫자를 사용해도 충돌하지 않는다.
+
+- Vertex Shader 입력 Location: VAO의 Attribute Index와 대응한다.
+- Vertex Shader 출력 Location: Fragment Shader 입력 Location과 대응한다.
+- Fragment Shader 출력 Location: 색상 출력 슬롯에 대응한다.
+- Uniform Location: Shader Program 내 Uniform의 위치이며 위 Location들과 별개이다.
+
+위 예시는 Shader 간 입출력 Location을 명시하였다. Location을 명시하지 않는 일반적인 단일 Program 링크 방식에서는 이름과 자료형 등 인터페이스가 호환되어야 한다.
+
+## 4. Uniform과 변환 행렬
+
+### 4.1. Uniform 기본 개념
+
+Uniform은 CPU 애플리케이션에서 GPU의 Shader Program으로 공통 데이터를 전달하기 위한 전역 입력 변수이다.
+
+- 하나의 Draw Call 동안 해당 Uniform을 사용하는 Shader의 여러 Vertex 및 Fragment 호출에서 동일한 값을 공유한다.
+- Shader 내부에서는 읽기 전용(Read-only)이며, CPU에서 Draw Call 사이에 값을 변경할 수 있다.
+- Uniform 값은 Shader Program에 저장되며, 서로 다른 Program은 별도의 Uniform 상태를 가진다.
+- 대표적인 예: Model/View/Projection Matrix, 공통 색상, 조명 매개변수, 텍스처 샘플러(`sampler2D`).
+
+#### Uniform vs Attribute
+
+| 구분 | Uniform | Vertex Attribute |
+| --- | --- | --- |
+| 역할 | Draw Call 내 공통 입력 | 정점별 개별 입력 |
+| Shader에서의 접근 | 읽기 전용 | Vertex Shader의 입력 (`in`) |
+| 예시 | 변환 행렬, 조명, 공통 색상, 샘플러 | 위치, 법선, UV, 색상 |
+| 설정 API | `glUniform*`, `glProgramUniform*` | `glVertexAttribPointer`, `glEnableVertexAttribArray` 등 |
+| DSA 설정 API | `glProgramUniform*` | `glVertexArrayAttribFormat`, `glVertexArrayAttribBinding`, `glEnableVertexArrayAttrib` 등 |
+
+Attribute의 데이터는 일반적으로 VBO에 저장하고 VAO에서 데이터 형식 및 연결 관계를 설정한다. `glEnableVertexArrayAttrib()`은 Attribute를 활성화하는 함수이며, 데이터 형식 자체는 `glVertexArrayAttribFormat()` 등으로 지정한다.
+
+> [!NOTE]
+> Uniform은 모든 Shader Program에서 공유하는 전역 변수가 아니다. 텍스처 샘플러 Uniform의 값은 이미지 데이터 자체가 아니라 참조할 Texture Image Unit의 번호이다. Attribute와 보간 변수의 차이는 5절에서 확인할 수 있다.
+
+### 4.2. uMVP (Model-View-Projection Matrix)
+
+`uniform mat4 uMVP`는 하나의 Draw Call에서 정점들에 공통으로 적용할 변환 행렬이다.
+
+```glsl
+gl_Position = uMVP * vec4(aPos, 0.0, 1.0);
+```
+
+2D 위치 `(x, y)`를 동차 좌표 `(x, y, 0, 1)`로 확장하여 4×4 행렬과 곱한다.
+
+$$
+MVP = P \cdot V \cdot M
+$$
+
+$$
+M = T \cdot R \cdot S
+$$
+
+- `M`: Model Matrix (Model → World)
+- `V`: View Matrix (World → Camera)
+- `P`: Projection Matrix (Camera → Clip)
+
+열벡터 기준으로 오른쪽 행렬부터 적용한다. 따라서 Model 변환은 Scale → Rotation → Translation 순서로 적용된다.
+
+> [!NOTE]
+> 기존 예제의 `transform_mat`은 일반적인 변환 행렬의 이름이다. Model, View, Projection을 모두 결합한 경우에 `uMVP`라는 명칭이 적절하다. Model 변환만 실습한다면 View와 Projection을 항등행렬로 설정할 수 있다.
+
+### 4.3. C++에서 행렬 생성하기 (GLM)
+
+```cpp
+#include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/type_ptr.hpp>
+
+const glm::mat4 I(1.0f);
+
+const glm::mat4 T = glm::translate(I, glm::vec3(0.2f, 0.1f, 0.0f));
+const glm::mat4 R = glm::rotate(I, glm::radians(30.0f),
+                                glm::vec3(0.0f, 0.0f, 1.0f));
+const glm::mat4 S = glm::scale(I, glm::vec3(0.5f, 0.5f, 1.0f));
+
+const glm::mat4 model = T * R * S;
+const glm::mat4 view = I;
+const glm::mat4 projection = I;
+const glm::mat4 mvp = projection * view * model;
+```
+
+이 예시는 변환 자체를 확인하기 위해 View와 Projection을 항등행렬로 설정한다. 실제 카메라를 사용한다면 해당 View 및 Projection Matrix를 적용한다.
+
+### 4.4. Orthographic Projection (직교 투영)
+
+직교 투영(Orthographic Projection)은 투영선이 서로 평행한 투영 방식으로, 카메라로부터의 깊이에 따라 물체의 겉보기 크기가 달라지지 않는다.
+
+- 카메라 좌표계에서 직사각형 영역과 깊이 범위를 지정하여 직육면체 형태의 View Volume을 정의한다.
+- 이 영역을 Clip Space로 변환하며, 가시 영역 밖의 기하학은 Clipping 대상이 된다.
+- 2D 게임에서는 카메라의 가시 영역을 정의할 때 유용하다.
+- Modern OpenGL에서는 `glm::ortho()`로 Projection Matrix를 생성하고, Uniform을 통해 Shader에 전달한다.
+
+#### glm::ortho
+
+```cpp
+// 개념적인 함수 시그니처 (float 사용 예)
+glm::mat4 ortho(float left, float right,
+                float bottom, float top,
+                float zNear, float zFar);
+```
+
+| 인자 | 의미 |
+| --- | --- |
+| `left`, `right` | 카메라 공간의 좌우 경계 |
+| `bottom`, `top` | 카메라 공간의 상하 경계 |
+| `zNear`, `zFar` | 근거리 및 원거리 클리핑 평면을 정의하는 값 |
+
+#### 2D 직교 투영 예시
+
+```cpp
+// 4.3절의 projection과 mvp 초기화를 대체하는 예시
+const glm::mat4 projection = glm::ortho(
+    0.0f, 800.0f,
+    0.0f, 600.0f,
+    -1.0f, 1.0f
+);
+
+const glm::mat4 mvp = projection * view * model;
+```
+
+이 예시는 카메라 공간에서 X축 0~800, Y축 0~600인 영역을 정의한다. 생성한 Projection Matrix는 기존 Model 및 View Matrix와 결합하여 `uMVP`로 전달할 수 있다.
+
+$$
+P_{clip} = P_{ortho} \cdot V \cdot M \cdot P_{model}
+$$
+
+> [!NOTE]
+> `glm::ortho()`는 OpenGL API가 아니라 GLM 라이브러리의 함수이다. 위 예시는 기본 OpenGL 깊이 범위(NDC Z: -1~1)를 사용하는 GLM 설정을 가정한다. 직교 투영은 화면에 출력할 픽셀 영역을 지정하는 `glViewport()`와는 별개의 과정이다.
+
+### 4.5. C++에서 Uniform 전달하기
+
+Shader 컴파일 및 Program 링크가 성공했다고 가정한다. `program`은 링크된 Shader Program의 ID이다.
+
+```cpp
+glUseProgram(program);
+
+GLint mvpLocation = glGetUniformLocation(program, "uMVP");
+GLint colorLocation = glGetUniformLocation(program, "uColor");
+
+if (mvpLocation != -1)
+{
+    glUniformMatrix4fv(mvpLocation, 1, GL_FALSE, glm::value_ptr(mvp));
+}
+
+if (colorLocation != -1)
+{
+    glUniform4f(colorLocation, 1.0f, 1.0f, 1.0f, 1.0f);
+}
+```
+
+#### glUniformMatrix4fv
+
+| 인자 | 의미 |
+| --- | --- |
+| `location` | Uniform Location |
+| `count` | 전달할 행렬의 개수 |
+| `transpose` | 행렬의 전치 여부 (`GL_FALSE`: 전치하지 않음) |
+| `value` | 행렬 데이터의 주소 |
+
+> [!WARNING]
+> `glUniform*` 함수는 현재 활성화된 Shader Program에 값을 전달한다. `glUseProgram()`으로 올바른 Program을 활성화하고, 해당 Program의 Uniform Location을 사용해야 한다. Location이 `-1`이면 이름 오류 또는 비활성 Uniform 등을 확인한다. Program을 다시 링크하면 Location을 다시 조회해야 한다.
+
+> [!TIP]
+> DSA 방식의 `glProgramUniformMatrix4fv(program, mvpLocation, 1, GL_FALSE, glm::value_ptr(mvp))`를 사용하면 해당 Program을 활성화하지 않고도 Uniform을 설정할 수 있다. 실제 Draw Call에는 사용할 Shader Program이 설정되어 있어야 한다.
+
+## 5. Shader 간 데이터 전달과 보간 (Interpolation)
+
+Vertex Shader에서 다음과 같이 정점 색상을 출력한다.
+
+```glsl
+vColor = aColor;
+```
+
+Rasterization 과정에서 삼각형의 정점 색상이 보간되어 각 Fragment에 전달된다. 기본 보간 방식은 `smooth` (원근 보정 보간)이다.
+
+Fragment Shader는 보간된 `vColor`에 공통 색상 `uColor`를 곱하여 출력한다.
+
+```glsl
+FragColor = vec4(vColor, 1.0) * uColor;
+```
+
+| 구분 | Attribute | Uniform | Shader 간 보간 변수 |
+| --- | --- | --- | --- |
+| 예시 | `aPos`, `aColor` | `uMVP`, `uColor` | `vColor` |
+| 데이터 출처 | Vertex Data | C++ 프로그램 등 | Vertex Shader 출력 |
+| 값의 변화 | 정점별로 다를 수 있음 | Draw Call 내에서 공통 | Fragment 위치에 따라 달라질 수 있음 |
+| 보간 여부 | 입력 자체는 보간되지 않음 | 보간되지 않음 | 기본적으로 보간됨 |
+
+## 6. 전체 데이터 흐름
+
+```mermaid
+flowchart TD
+    A["VBO / VAO: Position, Color"] --> B["Vertex Shader"]
+    U["Uniform: uMVP"] --> B
+    B --> C["Primitive Assembly / Clipping / Viewport"]
+    C --> D["Rasterization / Interpolation"]
+    D --> E["Fragment Shader: vColor"]
+    V["Uniform: uColor"] --> E
+    E --> F["FragColor"]
+    F --> G["Per-fragment Operations / Framebuffer"]
+```
+
+## 7. Step by Step — 변환 적용 실습
+
+1. Vertex Shader와 Fragment Shader를 작성한다.
+2. Shader를 컴파일하고 Shader Program에 링크한다.
+3. 정점의 Position과 Color를 VBO에 저장하고 VAO의 Attribute를 설정한다. 필요하면 EBO를 설정한다.
+4. 항등행렬, 이동행렬, 회전행렬, 스케일행렬을 생성하고 하나의 변환 행렬로 결합한다.
+5. Shader Program을 활성화하고 `glGetUniformLocation()`으로 Uniform Location을 조회한다.
+6. `glUniformMatrix4fv()`와 `glUniform4f()`로 행렬과 공통 색상을 전달한다.
+7. VAO를 바인딩하고 `glDrawArrays()` 또는 `glDrawElements()`로 객체를 렌더링한다.
+8. 이동, 회전, 스케일 값을 변경하면서 변환 결과를 확인한다.
+
+```cpp
+// VAO와 EBO가 구성된 사각형을 가정한다.
+glUseProgram(program);
+glBindVertexArray(vao);
+glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, nullptr);
+```
+
+> [!WARNING]
+> 위 C++ 코드는 전체 실행 프로그램이 아니라 핵심 동작을 설명하는 예시이다. OpenGL Context, 함수 로더, Shader 컴파일 및 링크, VAO/VBO/EBO 생성 등은 별도로 준비해야 한다. GLSL 버전은 실제 프로젝트가 지원하는 버전과 일치해야 한다.
+
+## 8. 핵심 정리
+
+- **Vertex Attribute**: 각 정점에 저장된 개별 입력 데이터.
+- **Uniform**: Shader Program에 전달하는 공통 입력 데이터.
+- **Vertex Shader**: 정점 위치 변환과 다음 단계로의 데이터 전달.
+- **Interpolation**: 정점의 출력 데이터를 Fragment 위치에 맞게 보간.
+- **Fragment Shader**: 보간 데이터와 Uniform 등을 이용해 출력 색상 계산.
+
+Position은 화면의 어디에 그릴지를 결정하며, Color는 어떤 색으로 그릴지를 결정한다.
 
 **공식 문서:** [Khronos OpenGL 4 Reference Pages](https://registry.khronos.org/OpenGL-Refpages/gl4/)
 
 
 ---
 
-## 원본 Wiki 상세 레퍼런스 — 매개변수 및 주의사항 전체 기록
+# API — 매개변수 및 주의사항 전체 기록
 
 > `mesh.hpp`에 작성했던 원본 학습 주석을 함수 단위로 보존한 상세 참고 자료입니다. 위쪽의 요약 설명과 함께 사용하세요.
 
-### 7. Shader 객체 및 Shader Program
+### 1. Shader 객체 및 Shader Program
 
 ```cpp
 // [기본 개념]
@@ -329,7 +467,7 @@ glUseProgram(programA);           // 재선택하면 MVP_A2를 사용
 //   주의:
 ```
 
-#### `glShaderSource()는 GLSL 코드를 컴파일하지 않는다.`
+#### `glShaderSource()`는 GLSL 코드를 컴파일하지 않는다.
 
 ```cpp
 //     glShaderSource()는 GLSL 코드를 컴파일하지 않는다.
@@ -372,7 +510,7 @@ glUseProgram(programA);           // 재선택하면 MVP_A2를 사용
 //     함수를 호출했다고 반드시 컴파일에 성공하는 것은 아니다.
 ```
 
-#### `glGetShaderiv()로 GL_COMPILE_STATUS를 확인해야 한다.`
+#### `glGetShaderiv()로 GL_COMPILE_STATUS`를 확인해야 한다.
 
 ```cpp
 //     glGetShaderiv()로 GL_COMPILE_STATUS를 확인해야 한다.
@@ -435,7 +573,7 @@ glUseProgram(programA);           // 재선택하면 MVP_A2를 사용
 //   }
 ```
 
-#### `glGetShaderInfoLog(`
+#### `glGetShaderInfoLog()`
 
 ```cpp
 // glGetShaderInfoLog(
@@ -703,7 +841,7 @@ glUseProgram(programA);           // 재선택하면 MVP_A2를 사용
 //     성공적으로 링크된 Program을 사용해야 한다.
 ```
 
-#### `glUseProgram()은 Program 객체를 삭제하지 않는다.`
+#### `glUseProgram()`은 Program 객체를 삭제하지 않는다.
 
 ```cpp
 //     glUseProgram()은 Program 객체를 삭제하지 않는다.
@@ -815,7 +953,7 @@ glUseProgram(programA);           // 재선택하면 MVP_A2를 사용
 //   glDeleteProgram(program);
 ```
 
-### 8. Uniform
+### 2. Uniform
 
 ```cpp
 // [기본 개념]

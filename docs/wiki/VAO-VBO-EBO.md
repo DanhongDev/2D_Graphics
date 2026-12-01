@@ -1,8 +1,7 @@
-# VAO / VBO / EBO — OpenGL API Wiki
+# VAO-VBO-EBO: Wiki & OpenGL API
 
-> **학습 범위:** OpenGL Core Profile의 정점 입력, 인덱스 렌더링, OpenGL 4.5 Direct State Access(DSA).  
-> **관련 예제:** [Mesh — Legacy vs DSA](../examples/Mesh-Legacy-vs-DSA.md) · [문제 해결 기록](../troubleshooting/OpenGL-Errors.md)
-
+> **범위:** OpenGL Core Profile의 정점 입력, 인덱스 렌더링, OpenGL 4.5 Direct State Access(DSA). 
+> **관련 예제:** [VAO-VBO-EBO Legacy vs DSA](../examples/VAO-VBO-EBO_Legacy-vs-DSA.md)
 ## 1. 핵심 개념
 
 | 객체/용어 | 역할 |
