@@ -60,10 +60,9 @@ inline Mat3 modelMatrix(const Object& o, bool useSRT = false)
     return !useSRT ? T * R * S : S * R * T;
 }
 
-inline constexpr float PI = 3.14159265358979323846f;
 inline constexpr float toRadians(float degree)
 {
-    return degree * (PI / 180.f);
+    return degree * (pi / 180.f);
 }
 inline std::vector<Object> makeObjects(const Mesh& mesh)
 {
@@ -73,6 +72,12 @@ inline std::vector<Object> makeObjects(const Mesh& mesh)
     objs.push_back({ &mesh, {0.f, 0.f}, toRadians(0.f), {0.5f, 0.5f}});
     objs.push_back({ &mesh, {-0.5f, 0.f}, toRadians(45.f), {0.4f, 0.6f}}); // 45도 회전
     objs.push_back({ &mesh, {0.5f, 0.f}, toRadians(90.f), {0.3f, 0.4f}}); // 90도 회전
+
+    // A3.4
+    objs.push_back({ &mesh, {-8.f, 0.f}, toRadians(0.f), {1.f, 1.f} });
+    objs.push_back({ &mesh, {8.f, 0.f}, toRadians(45.f), {1.f, 1.f} });
+    objs.push_back({ &mesh, {0.f, 5.f}, toRadians(90.f), {1.f, 1.f} });
+    objs.push_back({ &mesh, {0.f, -5.f}, toRadians(0.f), {1.f, 1.f} });
     return objs; // Prior assignment's single house.
 }
 
@@ -92,8 +97,8 @@ inline void updateObject(Object& o, const App& app)
     if (app.down(GLFW_KEY_D)) o.position.x += move_speed * app.dt;
 
     // Rotation
-    if (app.down(GLFW_KEY_Q)) o.angle -= rotate_speed * app.dt;
-    if (app.down(GLFW_KEY_E)) o.angle += rotate_speed * app.dt;
+    if (app.down(GLFW_KEY_Q)) o.angle += rotate_speed * app.dt;
+    if (app.down(GLFW_KEY_E)) o.angle -= rotate_speed * app.dt;
 
     // Scale
     o.size.x = std::max(o.size.x, 0.1f);
