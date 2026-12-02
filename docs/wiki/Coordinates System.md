@@ -10,7 +10,7 @@
 - Model Coordinates: 각 모델이 독자적으로 사용하는 좌표계
 - World Coordinates: 모델을 여러 객체로 배치하는 공통 좌표계
 - Camera(view) Coordinates: 카메라 시점에서 장면을 표현하는 좌표계
-- NDC: 중심이 원점이고 한 변 길이가 2인 표정 정사각형([-1, 1]x[-1,1]) 좌표계
+- NDC: 중심이 원점이고 한 변 길이가 2인 표정 정사각형($[-1, 1] \times [-1,1]$) 좌표계
 
 >[!note] Model -> World -> View -> NDC -> Windows 순서의 좌표 변환을 기억
 
