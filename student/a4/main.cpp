@@ -31,6 +31,8 @@ int main(int argc, char** argv)
         // TODO A4.8: create two static sprites sharing quad and atlas.
         // Hint: Add Sprite entries with sprites.push_back or vector initialization. Use &quad for the Object mesh and &atlas for the texture.
         // Use different tile numbers (0..7) and positions visible to the initial camera.
+        sprites.push_back({ {&quad, {-2.f, 1.f}, 0.f, {1.f, 1.f}}, &atlas, 0 });
+        sprites.push_back({ {&quad, {2.f, 1.f}, 0.f, {1.f, 1.f}}, &atlas, 7 });
 
         Sprite wrapDemo{{&quad, {0, -1.5f}, 0, {2, 1}}, &checker, 0};
 
@@ -47,6 +49,17 @@ int main(int argc, char** argv)
             // Apply the new settings with textureSettings; keep atlas wrapping clamped.
             // Use pressed for toggles; down would toggle every frame.
             // Provided: restore color-only mode before drawing the houses.
+            if (app.pressed(GLFW_KEY_F))
+            {
+                linear = !linear;
+                textureSettings(atlas, linear, false);
+                textureSettings(checker, linear, repeat);
+            }
+            if (app.pressed(GLFW_KEY_V))
+            {
+                repeat = !repeat;
+                textureSettings(checker, linear, repeat);
+            }
 
             glProgramUniform1i(program.id, glGetUniformLocation(program.id, "uTextured"), 0);
 

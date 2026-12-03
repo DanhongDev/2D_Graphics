@@ -25,10 +25,10 @@ inline void createTexture(Texture& texture, const Image& image)
     // No mipmaps in this assignment; set a non-mipmap minification filter below.
 
     glCreateTextures(GL_TEXTURE_2D, 1, &texture.id);
-
+    
     glTextureStorage2D(texture.id, 1, GL_RGB8, texture.width, texture.height);
 
-    // 기존 Alignment 저장
+    // 기존 Alignment 저장 (OpenGL의 기본 GL_UNPACK_ALIGNMENT 값은 4)
     GLint pre_Alignment;
     glGetIntegerv(GL_UNPACK_ALIGNMENT, &pre_Alignment);
 
@@ -137,17 +137,23 @@ inline void drawSprite(const Sprite& sprite, GLuint program, UvRect uv)
     // TODO A4.6: bind texture to unit 0, connect sampler, upload textured mode and UV rect.
     // Hint: Use glBindTextureUnit, glGetUniformLocation, glProgramUniform1i (sampler and bool), and glProgramUniform2f (UV). The sampler value is a texture unit number, not a texture ID.
     // Reuse drawObject for model upload and indexed drawing.
+
+    // 1. Texture 객체를 Texture Unit 0번에 연결
     glBindTextureUnit(0, sprite.texture->id);
 
+    // 2. Sampler Uniform에 Texture Unit 번호(0번)를 전달
     GLint location = glGetUniformLocation(program, "uTexture");
     glProgramUniform1i(program, location, 0);
 
+    // 3. Texture 사용 활성화 --> Texture면 Texture만의 Fragment로 아니면 기존의 Fragment로
     location = glGetUniformLocation(program, "uTextured");
     glProgramUniform1i(program, location, GL_TRUE);
 
+    // 4. UV Offset 전달
     location = glGetUniformLocation(program, "uUvOffset");
     glProgramUniform2f(program, location, uv.offset.x, uv.offset.y);
 
+    // 5. UV Scale 전달
     location = glGetUniformLocation(program, "uUvScale");
     glProgramUniform2f(program, location, uv.scale.x, uv.scale.y);
 
